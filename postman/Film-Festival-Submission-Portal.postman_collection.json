@@ -1,0 +1,585 @@
+{
+  "info": {
+    "name": "Film Festival Submission Portal (Lab 02)",
+    "description": "End-to-end API testing collection for Filmmaker Profiles (/api/profiles) and Film Entries (/api/listings). Uses dynamic collection variables (profileId, filmId1, filmId2) populated automatically from responses.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "profileId",
+      "value": ""
+    },
+    {
+      "key": "filmId1",
+      "value": ""
+    },
+    {
+      "key": "filmId2",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Create Filmmaker Profile (201 Created)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('profileId', json.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Asha Rao\",\n  \"contactEmail\": \"asha.rao@indiefilms.org\",\n  \"bio\": \"Independent director focused on coastal stories.\",\n  \"genreTags\": [\"Drama\", \"Sci-Fi\"]\n}"
+        },
+        "url": "{{baseUrl}}/api/profiles"
+      }
+    },
+    {
+      "name": "2. Retrieve Filmmaker by ID (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles/{{profileId}}"
+      }
+    },
+    {
+      "name": "3. Retrieve All Filmmakers (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles"
+      }
+    },
+    {
+      "name": "4a. Create Film Entry #1 (201 Created)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('filmId1', json.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Monsoon Echoes\",\n  \"synopsis\": \"A short drama set along the Western Ghats.\",\n  \"tags\": [\"Short\", \"Drama\"],\n  \"filmmakerId\": {{profileId}}\n}"
+        },
+        "url": "{{baseUrl}}/api/listings"
+      }
+    },
+    {
+      "name": "4b. Create Film Entry #2 (201 Created)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('filmId2', json.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Neon Harbour\",\n  \"synopsis\": \"A late-night documentary capturing dockyard life.\",\n  \"tags\": [\"Documentary\", \"Short\"],\n  \"filmmakerId\": {{profileId}}\n}"
+        },
+        "url": "{{baseUrl}}/api/listings"
+      }
+    },
+    {
+      "name": "5. Retrieve All Film Entries (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings"
+      }
+    },
+    {
+      "name": "5b. Retrieve Film Entry by ID (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/{{filmId1}}"
+      }
+    },
+    {
+      "name": "6a. Search Profiles by Genre Tag (Case-Insensitive, 200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles/search?tag=SCI-FI"
+      }
+    },
+    {
+      "name": "6b. Search Film Entries by Tag (Case-Insensitive, 200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/search?tag=SHORT"
+      }
+    },
+    {
+      "name": "6c. Search Film Entries Non-Matching Tag (Empty Array, 200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 and empty array', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.be.an('array').that.is.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/search?tag=nonexistent"
+      }
+    },
+    {
+      "name": "7. Find Film Entries by Owner (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/by-owner/{{profileId}}"
+      }
+    },
+    {
+      "name": "8a. Replace Filmmaker Profile via PUT (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 and ID preserved', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(String(pm.response.json().id)).to.eql(String(pm.collectionVariables.get('profileId')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Asha K. Rao\",\n  \"contactEmail\": \"asha.rao@indiefilms.org\",\n  \"bio\": \"Updated bio via PUT.\",\n  \"genreTags\": [\"Drama\", \"Documentary\"]\n}"
+        },
+        "url": "{{baseUrl}}/api/profiles/{{profileId}}"
+      }
+    },
+    {
+      "name": "8b. Partial Update Filmmaker (Omit Bio, Update Name Only via PATCH, 200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 and bio preserved', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().bio).to.eql('Updated bio via PUT.');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Asha Patched\"\n}"
+        },
+        "url": "{{baseUrl}}/api/profiles/{{profileId}}"
+      }
+    },
+    {
+      "name": "8c. Partial Update Filmmaker (Clear Bio to null via PATCH, 200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 and bio cleared', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().bio).to.be.null;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"bio\": null\n}"
+        },
+        "url": "{{baseUrl}}/api/profiles/{{profileId}}"
+      }
+    },
+    {
+      "name": "9a. Partial Update Film Entry via PATCH (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 and ID preserved', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(String(pm.response.json().id)).to.eql(String(pm.collectionVariables.get('filmId1')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Monsoon Echoes (Director's Cut)\"\n}"
+        },
+        "url": "{{baseUrl}}/api/listings/{{filmId1}}"
+      }
+    },
+    {
+      "name": "9b. Replace Film Entry via PUT (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 and ID preserved', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(String(pm.response.json().id)).to.eql(String(pm.collectionVariables.get('filmId1')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Monsoon Echoes — Festival Master\",\n  \"synopsis\": \"Final festival cut with restored sound design.\",\n  \"tags\": [\"Feature\", \"Drama\"],\n  \"filmmakerId\": {{profileId}}\n}"
+        },
+        "url": "{{baseUrl}}/api/listings/{{filmId1}}"
+      }
+    },
+    {
+      "name": "10a. Invalid Profile Input (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"  \",\n  \"contactEmail\": \"not-an-email\"\n}"
+        },
+        "url": "{{baseUrl}}/api/profiles"
+      }
+    },
+    {
+      "name": "10b. Duplicate Email Conflict (409 Conflict)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Another Filmmaker\",\n  \"contactEmail\": \"asha.rao@indiefilms.org\"\n}"
+        },
+        "url": "{{baseUrl}}/api/profiles"
+      }
+    },
+    {
+      "name": "10c. Missing Filmmaker Owner on Create Film (404 Not Found)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Lost Reel\",\n  \"synopsis\": \"Should return 404 for unknown filmmakerId.\",\n  \"tags\": [\"Drama\"],\n  \"filmmakerId\": 999999\n}"
+        },
+        "url": "{{baseUrl}}/api/listings"
+      }
+    },
+    {
+      "name": "10d. Explicit Null on Required PATCH Field (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": null\n}"
+        },
+        "url": "{{baseUrl}}/api/listings/{{filmId1}}"
+      }
+    },
+    {
+      "name": "10e. Missing Owner Lookup (404 Not Found)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/by-owner/999999"
+      }
+    },
+    {
+      "name": "10f. Missing Profile by ID (404 Not Found)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles/999999"
+      }
+    },
+    {
+      "name": "10g. Missing Film Entry by ID (404 Not Found)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/999999"
+      }
+    }
+  ]
+}
