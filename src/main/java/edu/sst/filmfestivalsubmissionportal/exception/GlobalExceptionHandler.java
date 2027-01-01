@@ -1,7 +1,10 @@
 package edu.sst.filmfestivalsubmissionportal.exception;
 
+import edu.sst.filmfestivalsubmissionportal.dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -11,138 +14,129 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
+import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.NoSuchElementException;
 
 /**
- * Centralized REST exception handler translating domain and validation errors into clean HTTP responses.
+ * Centralized REST exception handler translating domain, validation, and framework errors into {@link ErrorResponse}.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidationErrors(
-            MethodArgumentNotValidException ex,
-            HttpServletRequest request
-    ) {
-        Map<String, String> fieldErrors = new LinkedHashMap<>();
-        for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-            fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage());
-        }
-        return buildError(
-                HttpStatus.BAD_REQUEST,
-                "Request validation failed",
-                request,
-                fieldErrors
-        );
-    }
-
-    @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ErrorResponse> handleConstraintViolation(
-            ConstraintViolationException ex,
-            HttpServletRequest request
-    ) {
-        Map<String, String> violations = new LinkedHashMap<>();
-        ex.getConstraintViolations().forEach(violation ->
-                violations.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage())
-        );
-        return buildError(
-                HttpStatus.BAD_REQUEST,
-                "Request constraint validation failed",
-                request,
-                violations
-        );
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponse> handleIllegalArgument(
-            IllegalArgumentException ex,
-            HttpServletRequest request
-    ) {
-        return buildError(HttpStatus.BAD_REQUEST, ex.getMessage(), request, Collections.emptyMap());
-    }
-
-    @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<ErrorResponse> handleMissingParam(
-            MissingServletRequestParameterException ex,
-            HttpServletRequest request
-    ) {
-        return buildError(
-                HttpStatus.BAD_REQUEST,
-                "Missing required query parameter: " + ex.getParameterName(),
-                request,
-                Collections.emptyMap()
-        );
-    }
-
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ErrorResponse> handleTypeMismatch(
-            MethodArgumentTypeMismatchException ex,
-            HttpServletRequest request
-    ) {
-        return buildError(
-                HttpStatus.BAD_REQUEST,
-                "Invalid value for parameter: " + ex.getName(),
-                request,
-                Collections.emptyMap()
-        );
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleUnreadableBody(
-            HttpMessageNotReadableException ex,
-            HttpServletRequest request
-    ) {
-        return buildError(
-                HttpStatus.BAD_REQUEST,
-                "Malformed JSON request body",
-                request,
-                Collections.emptyMap()
-        );
-    }
-
-    @ExceptionHandler(NoSuchElementException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(
-            NoSuchElementException ex,
+    @ExceptionHandler(FilmmakerProfileNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleFilmmakerProfileNotFound(
+            FilmmakerProfileNotFoundException ex,
             HttpServletRequest request
     ) {
         return buildError(HttpStatus.NOT_FOUND, ex.getMessage(), request, Collections.emptyMap());
     }
 
-    @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<ErrorResponse> handleConflict(
-            IllegalStateException ex,
+    @ExceptionHandler(FilmEntryNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleFilmEntryNotFound(
+            FilmEntryNotFoundException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.NOT_FOUND, ex.getMessage(), request, Collections.emptyMap());
+    }
+
+    @ExceptionHandler(DuplicateFilmmakerProfileEmailException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicateFilmmakerProfileEmail(
+            DuplicateFilmmakerProfileEmailException ex,
             HttpServletRequest request
     ) {
         return buildError(HttpStatus.CONFLICT, ex.getMessage(), request, Collections.emptyMap());
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
-            DataIntegrityViolationException ex,
+    @ExceptionHandler(InvalidRequestException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidRequest(
+            InvalidRequestException ex,
             HttpServletRequest request
     ) {
-        log.warn("Data integrity violation at {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
-        return buildError(
-                HttpStatus.CONFLICT,
-                "Operation conflicts with existing data integrity rules",
-                request,
-                Collections.emptyMap()
-        );
+        return buildError(HttpStatus.BAD_REQUEST, ex.getMessage(), request, Collections.emptyMap());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> handleBodyValidation(
+            MethodArgumentNotValidException ex,
+            HttpServletRequest request
+    ) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
+            errors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
+        }
+        if (errors.isEmpty()) {
+            for (ObjectError globalError : ex.getBindingResult().getGlobalErrors()) {
+                errors.putIfAbsent(globalError.getObjectName(), globalError.getDefaultMessage());
+            }
+        }
+        return buildError(HttpStatus.BAD_REQUEST, "Request validation failed", request, errors);
+    }
+
+    @ExceptionHandler({ConstraintViolationException.class, HandlerMethodValidationException.class})
+    public ResponseEntity<ErrorResponse> handleParameterValidation(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (ex instanceof ConstraintViolationException cve) {
+            for (ConstraintViolation<?> violation : cve.getConstraintViolations()) {
+                String paramName = extractLeafParameterName(violation.getPropertyPath());
+                errors.putIfAbsent(paramName, violation.getMessage());
+            }
+        } else if (ex instanceof HandlerMethodValidationException hmve) {
+            for (ParameterValidationResult result : hmve.getParameterValidationResults()) {
+                String paramName = result.getMethodParameter().getParameterName();
+                String key = paramName != null ? paramName : "parameter";
+                result.getResolvableErrors().stream()
+                        .findFirst()
+                        .ifPresent(err -> errors.putIfAbsent(key, err.getDefaultMessage()));
+            }
+        }
+        return buildError(HttpStatus.BAD_REQUEST, "Request parameter validation failed", request, errors);
+    }
+
+    @ExceptionHandler({
+            HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class,
+            MissingPathVariableException.class
+    })
+    public ResponseEntity<ErrorResponse> handleMalformedRequest(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        if (ex instanceof MethodArgumentTypeMismatchException mismatch) {
+            String paramName = mismatch.getName();
+            String msg = "Invalid value for parameter: " + paramName;
+            return buildError(HttpStatus.BAD_REQUEST, msg, request, Map.of(paramName, msg));
+        }
+        if (ex instanceof MissingServletRequestParameterException missing) {
+            String paramName = missing.getParameterName();
+            String msg = "Missing required query parameter: " + paramName;
+            return buildError(HttpStatus.BAD_REQUEST, msg, request, Map.of(paramName, "Required query parameter is missing"));
+        }
+        if (ex instanceof MissingPathVariableException missingVar) {
+            String varName = missingVar.getVariableName();
+            String msg = "Missing required path variable: " + varName;
+            return buildError(HttpStatus.BAD_REQUEST, msg, request, Map.of(varName, "Required path variable is missing"));
+        }
+        return buildError(HttpStatus.BAD_REQUEST, "Malformed JSON request body", request, Collections.emptyMap());
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -166,6 +160,33 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMediaTypeNotSupported(
+            HttpMediaTypeNotSupportedException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Unsupported content type: " + ex.getContentType(),
+                request,
+                Collections.emptyMap()
+        );
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Data integrity violation at {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        return buildError(
+                HttpStatus.CONFLICT,
+                "Operation conflicts with existing data integrity rules",
+                request,
+                Collections.emptyMap()
+        );
+    }
+
     @ExceptionHandler({DataAccessResourceFailureException.class, QueryTimeoutException.class})
     public ResponseEntity<ErrorResponse> handleDatabaseUnavailable(
             Exception ex,
@@ -181,46 +202,41 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnexpectedException(
+    public ResponseEntity<ErrorResponse> catchAll(
             Exception ex,
             HttpServletRequest request
     ) {
         log.error("Unhandled exception at {}", request.getRequestURI(), ex);
         return buildError(
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                "An unexpected internal error occurred",
+                "Internal server error",
                 request,
                 Collections.emptyMap()
         );
+    }
+
+    private String extractLeafParameterName(Path propertyPath) {
+        String leaf = "parameter";
+        for (Path.Node node : propertyPath) {
+            if (node.getName() != null && !node.getName().isBlank()) {
+                leaf = node.getName();
+            }
+        }
+        return leaf;
     }
 
     private ResponseEntity<ErrorResponse> buildError(
             HttpStatus status,
             String message,
             HttpServletRequest request,
-            Map<String, String> fieldErrors
+            Map<String, String> errors
     ) {
         ErrorResponse body = new ErrorResponse(
-                OffsetDateTime.now(ZoneOffset.UTC),
                 status.value(),
-                status.getReasonPhrase(),
                 message,
                 request.getRequestURI(),
-                Collections.unmodifiableMap(fieldErrors)
+                errors
         );
         return ResponseEntity.status(status).body(body);
-    }
-
-    /**
-     * Standardized API error payload returned by {@link GlobalExceptionHandler}.
-     */
-    public record ErrorResponse(
-            OffsetDateTime timestamp,
-            int status,
-            String error,
-            String message,
-            String path,
-            Map<String, String> fieldErrors
-    ) {
     }
 }

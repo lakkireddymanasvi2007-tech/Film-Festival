@@ -1,7 +1,9 @@
 package edu.sst.filmfestivalsubmissionportal.dto;
 
+import edu.sst.filmfestivalsubmissionportal.validation.TrimmedSize;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.LinkedHashSet;
@@ -13,19 +15,22 @@ import java.util.Set;
 public class FilmmakerProfileCreateRequest {
 
     @NotBlank(message = "Filmmaker name is required")
-    @Size(max = 120, message = "Filmmaker name must not exceed 120 characters")
+    @TrimmedSize(min = 2, max = 100, message = "Filmmaker name must be between 2 and 100 characters after trimming")
     private String name;
 
     @NotBlank(message = "Contact email is required")
     @Email(message = "Contact email must be a valid email address")
-    @Size(max = 255, message = "Contact email must not exceed 255 characters")
+    @Size(max = 254, message = "Contact email must not exceed 254 characters")
     private String contactEmail;
 
-    @Size(max = 2000, message = "Bio must not exceed 2000 characters")
+    @NotBlank(message = "Bio is required")
+    @TrimmedSize(min = 5, max = 1000, message = "Bio must be between 5 and 1000 characters after trimming")
     private String bio;
 
+    @NotNull(message = "Genre tags array is required")
+    @Size(min = 0, max = 10, message = "Genre tags must contain between 0 and 10 elements")
     private Set<@NotBlank(message = "Genre tag must not be blank")
-            @Size(max = 60, message = "Genre tag must not exceed 60 characters") String> genreTags = new LinkedHashSet<>();
+            @TrimmedSize(min = 1, max = 40, message = "Genre tag must be between 1 and 40 characters after trimming") String> genreTags;
 
     public FilmmakerProfileCreateRequest() {
     }
@@ -35,7 +40,7 @@ public class FilmmakerProfileCreateRequest {
     }
 
     public void setName(String name) {
-        this.name = name;
+        this.name = name != null ? name.trim() : null;
     }
 
     public String getContactEmail() {
@@ -43,7 +48,7 @@ public class FilmmakerProfileCreateRequest {
     }
 
     public void setContactEmail(String contactEmail) {
-        this.contactEmail = contactEmail;
+        this.contactEmail = contactEmail != null ? contactEmail.trim() : null;
     }
 
     public String getBio() {
@@ -51,7 +56,7 @@ public class FilmmakerProfileCreateRequest {
     }
 
     public void setBio(String bio) {
-        this.bio = bio;
+        this.bio = bio != null ? bio.trim() : null;
     }
 
     public Set<String> getGenreTags() {
@@ -59,6 +64,14 @@ public class FilmmakerProfileCreateRequest {
     }
 
     public void setGenreTags(Set<String> genreTags) {
-        this.genreTags = genreTags != null ? new LinkedHashSet<>(genreTags) : new LinkedHashSet<>();
+        if (genreTags == null) {
+            this.genreTags = null;
+            return;
+        }
+        Set<String> trimmed = new LinkedHashSet<>();
+        for (String tag : genreTags) {
+            trimmed.add(tag != null ? tag.trim() : null);
+        }
+        this.genreTags = trimmed;
     }
 }

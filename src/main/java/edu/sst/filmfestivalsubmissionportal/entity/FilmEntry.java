@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.BatchSize;
 
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -44,6 +45,7 @@ public class FilmEntry {
             )
     )
     @Column(name = "tag", nullable = false, length = 60)
+    @BatchSize(size = 50)
     private Set<String> tags = new LinkedHashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

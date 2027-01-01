@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Film Festival Submission Portal (Lab 02)",
-    "description": "End-to-end API testing collection for Filmmaker Profiles (/api/profiles) and Film Entries (/api/listings). Uses dynamic collection variables (profileId, filmId1, filmId2) populated automatically from responses.",
+    "name": "Film Festival Submission Portal (Lab 03)",
+    "description": "End-to-end API testing collection for Lab 02 & Lab 03: CRUD, Bean Validation, PATCH semantics, all 5 paginated routes, and standardized ErrorResponse checks.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -33,6 +33,10 @@
             "exec": [
               "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
               "const json = pm.response.json();",
+              "pm.test('Trimmed and normalized fields', function () {",
+              "  pm.expect(json.name).to.eql('Asha Rao');",
+              "  pm.expect(json.contactEmail).to.eql('asha.rao@indiefilms.org');",
+              "});",
               "pm.collectionVariables.set('profileId', json.id);"
             ]
           }
@@ -40,15 +44,10 @@
       ],
       "request": {
         "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Asha Rao\",\n  \"contactEmail\": \"asha.rao@indiefilms.org\",\n  \"bio\": \"Independent director focused on coastal stories.\",\n  \"genreTags\": [\"Drama\", \"Sci-Fi\"]\n}"
+          "raw": "{\n  \"name\": \"Asha Rao\",\n  \"contactEmail\": \"asha.rao@indiefilms.org\",\n  \"bio\": \"Independent director focused on coastal stories.\",\n  \"genreTags\": [\"Drama\", \"Documentary\"]\n}"
         },
         "url": "{{baseUrl}}/api/profiles"
       }
@@ -72,14 +71,21 @@
       }
     },
     {
-      "name": "3. Retrieve All Filmmakers (200 OK)",
+      "name": "3. Retrieve All Filmmakers Paginated Default (200 OK)",
       "event": [
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+              "pm.test('Status code is 200 and valid page structure', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json).to.have.all.keys('content', 'page', 'size', 'totalElements', 'totalPages', 'first', 'last');",
+              "  pm.expect(json.page).to.eql(0);",
+              "  pm.expect(json.size).to.eql(10);",
+              "  pm.expect(json.content).to.be.an('array').that.is.not.empty;",
+              "});"
             ]
           }
         }
@@ -87,6 +93,54 @@
       "request": {
         "method": "GET",
         "url": "{{baseUrl}}/api/profiles"
+      }
+    },
+    {
+      "name": "3b. Retrieve All Filmmakers Custom Page & Size (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Custom page=0&size=5 works', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.page).to.eql(0);",
+              "  pm.expect(json.size).to.eql(5);",
+              "  pm.expect(json.first).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles?page=0&size=5"
+      }
+    },
+    {
+      "name": "3c. Retrieve Filmmakers Out-of-Range Page (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Out-of-range page returns empty content and accurate totals', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.content).to.be.an('array').that.is.empty;",
+              "  pm.expect(json.page).to.eql(50);",
+              "  pm.expect(json.last).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles?page=50&size=5"
       }
     },
     {
@@ -98,20 +152,14 @@
             "type": "text/javascript",
             "exec": [
               "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
-              "const json = pm.response.json();",
-              "pm.collectionVariables.set('filmId1', json.id);"
+              "pm.collectionVariables.set('filmId1', pm.response.json().id);"
             ]
           }
         }
       ],
       "request": {
         "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"title\": \"Monsoon Echoes\",\n  \"synopsis\": \"A short drama set along the Western Ghats.\",\n  \"tags\": [\"Short\", \"Drama\"],\n  \"filmmakerId\": {{profileId}}\n}"
@@ -128,20 +176,14 @@
             "type": "text/javascript",
             "exec": [
               "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
-              "const json = pm.response.json();",
-              "pm.collectionVariables.set('filmId2', json.id);"
+              "pm.collectionVariables.set('filmId2', pm.response.json().id);"
             ]
           }
         }
       ],
       "request": {
         "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"title\": \"Neon Harbour\",\n  \"synopsis\": \"A late-night documentary capturing dockyard life.\",\n  \"tags\": [\"Documentary\", \"Short\"],\n  \"filmmakerId\": {{profileId}}\n}"
@@ -150,21 +192,26 @@
       }
     },
     {
-      "name": "5. Retrieve All Film Entries (200 OK)",
+      "name": "5. Retrieve All Film Entries Paginated (200 OK)",
       "event": [
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+              "pm.test('Status code is 200 and paginated payload is valid', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json).to.have.all.keys('content', 'page', 'size', 'totalElements', 'totalPages', 'first', 'last');",
+              "  pm.expect(json.content.length).to.be.at.least(2);",
+              "});"
             ]
           }
         }
       ],
       "request": {
         "method": "GET",
-        "url": "{{baseUrl}}/api/listings"
+        "url": "{{baseUrl}}/api/listings?page=0&size=10"
       }
     },
     {
@@ -186,52 +233,18 @@
       }
     },
     {
-      "name": "6a. Search Profiles by Genre Tag (Case-Insensitive, 200 OK)",
+      "name": "6a. Search Profiles by Genre Tag Paginated (200 OK)",
       "event": [
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/profiles/search?tag=SCI-FI"
-      }
-    },
-    {
-      "name": "6b. Search Film Entries by Tag (Case-Insensitive, 200 OK)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/listings/search?tag=SHORT"
-      }
-    },
-    {
-      "name": "6c. Search Film Entries Non-Matching Tag (Empty Array, 200 OK)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status code is 200 and empty array', function () {",
+              "pm.test('Status code is 200 and paginated search returns match', function () {",
               "  pm.response.to.have.status(200);",
-              "  pm.expect(pm.response.json()).to.be.an('array').that.is.empty;",
+              "  const json = pm.response.json();",
+              "  pm.expect(json).to.have.all.keys('content', 'page', 'size', 'totalElements', 'totalPages', 'first', 'last');",
+              "  pm.expect(json.content.length).to.be.at.least(1);",
               "});"
             ]
           }
@@ -239,25 +252,79 @@
       ],
       "request": {
         "method": "GET",
-        "url": "{{baseUrl}}/api/listings/search?tag=nonexistent"
+        "url": "{{baseUrl}}/api/profiles/search?tag=documentary&page=0&size=10"
       }
     },
     {
-      "name": "7. Find Film Entries by Owner (200 OK)",
+      "name": "6b. Search Film Entries by Tag Paginated (200 OK)",
       "event": [
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+              "pm.test('Status code is 200 and documentary tag matches', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json).to.have.all.keys('content', 'page', 'size', 'totalElements', 'totalPages', 'first', 'last');",
+              "  pm.expect(json.content.length).to.be.at.least(1);",
+              "});"
             ]
           }
         }
       ],
       "request": {
         "method": "GET",
-        "url": "{{baseUrl}}/api/listings/by-owner/{{profileId}}"
+        "url": "{{baseUrl}}/api/listings/search?tag=documentary&page=0&size=10"
+      }
+    },
+    {
+      "name": "6c. Search Film Entries Non-Matching Tag (Empty Page, 200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 and empty page flags are set', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.content).to.be.an('array').that.is.empty;",
+              "  pm.expect(json.totalElements).to.eql(0);",
+              "  pm.expect(json.totalPages).to.eql(0);",
+              "  pm.expect(json.first).to.eql(true);",
+              "  pm.expect(json.last).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/search?tag=nonexistent&page=0&size=10"
+      }
+    },
+    {
+      "name": "7. Find Film Entries by Owner Paginated (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 and paginated owner listings returned', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json).to.have.all.keys('content', 'page', 'size', 'totalElements', 'totalPages', 'first', 'last');",
+              "  pm.expect(json.totalElements).to.be.at.least(2);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/by-owner/{{profileId}}?page=0&size=10"
       }
     },
     {
@@ -278,12 +345,7 @@
       ],
       "request": {
         "method": "PUT",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"name\": \"Asha K. Rao\",\n  \"contactEmail\": \"asha.rao@indiefilms.org\",\n  \"bio\": \"Updated bio via PUT.\",\n  \"genreTags\": [\"Drama\", \"Documentary\"]\n}"
@@ -309,12 +371,7 @@
       ],
       "request": {
         "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"name\": \"Asha Patched\"\n}"
@@ -323,16 +380,16 @@
       }
     },
     {
-      "name": "8c. Partial Update Filmmaker (Clear Bio to null via PATCH, 200 OK)",
+      "name": "8c. Empty PATCH No-Op on Filmmaker (200 OK)",
       "event": [
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Status code is 200 and bio cleared', function () {",
+              "pm.test('Empty PATCH object is a valid no-op', function () {",
               "  pm.response.to.have.status(200);",
-              "  pm.expect(pm.response.json().bio).to.be.null;",
+              "  pm.expect(pm.response.json().name).to.eql('Asha Patched');",
               "});"
             ]
           }
@@ -340,15 +397,36 @@
       ],
       "request": {
         "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"bio\": null\n}"
+          "raw": "{}"
+        },
+        "url": "{{baseUrl}}/api/profiles/{{profileId}}"
+      }
+    },
+    {
+      "name": "8d. Clear Tags via PATCH [] on Filmmaker (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Empty array clears genreTags', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().genreTags).to.be.an('array').that.is.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"genreTags\": []\n}"
         },
         "url": "{{baseUrl}}/api/profiles/{{profileId}}"
       }
@@ -371,12 +449,7 @@
       ],
       "request": {
         "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"title\": \"Monsoon Echoes (Director's Cut)\"\n}"
@@ -402,12 +475,7 @@
       ],
       "request": {
         "method": "PUT",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"title\": \"Monsoon Echoes — Festival Master\",\n  \"synopsis\": \"Final festival cut with restored sound design.\",\n  \"tags\": [\"Feature\", \"Drama\"],\n  \"filmmakerId\": {{profileId}}\n}"
@@ -423,22 +491,25 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });"
+              "pm.test('Status code is 400 with field errors', function () {",
+              "  pm.response.to.have.status(400);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json).to.have.all.keys('status', 'message', 'path', 'errors');",
+              "  pm.expect(json.errors).to.have.property('name');",
+              "  pm.expect(json.errors).to.have.property('contactEmail');",
+              "  pm.expect(json.errors).to.have.property('bio');",
+              "  pm.expect(json.errors).to.have.property('genreTags');",
+              "});"
             ]
           }
         }
       ],
       "request": {
         "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"  \",\n  \"contactEmail\": \"not-an-email\"\n}"
+          "raw": "{\n  \"name\": \"  \",\n  \"contactEmail\": \"not-an-email\",\n  \"bio\": \"abc\"\n}"
         },
         "url": "{{baseUrl}}/api/profiles"
       }
@@ -451,22 +522,22 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });"
+              "pm.test('Status code is 409', function () {",
+              "  pm.response.to.have.status(409);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql(409);",
+              "  pm.expect(json.errors).to.be.an('object').that.is.empty;",
+              "});"
             ]
           }
         }
       ],
       "request": {
         "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Another Filmmaker\",\n  \"contactEmail\": \"asha.rao@indiefilms.org\"\n}"
+          "raw": "{\n  \"name\": \"Another Filmmaker\",\n  \"contactEmail\": \"asha.rao@indiefilms.org\",\n  \"bio\": \"Independent filmmaker bio here.\",\n  \"genreTags\": [\"Drama\"]\n}"
         },
         "url": "{{baseUrl}}/api/profiles"
       }
@@ -486,12 +557,7 @@
       ],
       "request": {
         "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"title\": \"Lost Reel\",\n  \"synopsis\": \"Should return 404 for unknown filmmakerId.\",\n  \"tags\": [\"Drama\"],\n  \"filmmakerId\": 999999\n}"
@@ -507,19 +573,17 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });"
+              "pm.test('Status code is 400 and field error included', function () {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().errors).to.have.property('title');",
+              "});"
             ]
           }
         }
       ],
       "request": {
         "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"title\": null\n}"
@@ -579,6 +643,130 @@
       "request": {
         "method": "GET",
         "url": "{{baseUrl}}/api/listings/999999"
+      }
+    },
+    {
+      "name": "11a. Invalid Negative Page & Oversized Page (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles?page=-1&size=101"
+      }
+    },
+    {
+      "name": "11b. Invalid Zero ID Path Variable (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/listings/0"
+      }
+    },
+    {
+      "name": "11c. Missing Required Search Tag Parameter (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles/search"
+      }
+    },
+    {
+      "name": "11d. Wrong Parameter Type (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/profiles/not-a-number"
+      }
+    },
+    {
+      "name": "11e. Malformed JSON Request Body (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400 with empty errors map', function () {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().errors).to.be.an('object').that.is.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{ malformed json"
+        },
+        "url": "{{baseUrl}}/api/profiles"
+      }
+    },
+    {
+      "name": "11f. Too Many Tags (> 10) on Film Entry (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().errors).to.have.property('tags');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Overtagged Film\",\n  \"synopsis\": \"Valid synopsis with more than five characters.\",\n  \"tags\": [\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\",\"t8\",\"t9\",\"t10\",\"t11\"],\n  \"filmmakerId\": {{profileId}}\n}"
+        },
+        "url": "{{baseUrl}}/api/listings"
       }
     }
   ]

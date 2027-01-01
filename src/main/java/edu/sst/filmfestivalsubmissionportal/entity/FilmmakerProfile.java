@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.BatchSize;
 
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -45,6 +46,7 @@ public class FilmmakerProfile {
             )
     )
     @Column(name = "genre_tag", nullable = false, length = 60)
+    @BatchSize(size = 50)
     private Set<String> genreTags = new LinkedHashSet<>();
 
     /**

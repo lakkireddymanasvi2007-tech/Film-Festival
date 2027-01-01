@@ -1,19 +1,22 @@
 package edu.sst.filmfestivalsubmissionportal.service;
 
 import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfileCreateRequest;
+import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfilePageResponse;
 import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfilePatchRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfileReplaceRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfileResponse;
 import edu.sst.filmfestivalsubmissionportal.entity.FilmmakerProfile;
+import edu.sst.filmfestivalsubmissionportal.exception.DuplicateFilmmakerProfileEmailException;
+import edu.sst.filmfestivalsubmissionportal.exception.FilmmakerProfileNotFoundException;
+import edu.sst.filmfestivalsubmissionportal.exception.InvalidRequestException;
 import edu.sst.filmfestivalsubmissionportal.repository.FilmmakerProfileRepository;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.NoSuchElementException;
 import java.util.Set;
 
 /**
@@ -31,26 +34,28 @@ public class FilmmakerProfileService {
     @Transactional
     public FilmmakerProfileResponse create(FilmmakerProfileCreateRequest request) {
         if (request == null) {
-            throw new IllegalArgumentException("Request body must not be null");
+            throw new InvalidRequestException("Request body must not be null");
         }
 
-        String name = requireNonBlank(request.getName(), "Filmmaker name");
+        String name = ServiceValidationHelper.requireTrimmedText(request.getName(), "Filmmaker name", 2, 100);
         String email = normalizeEmail(request.getContactEmail());
         ensureUniqueEmail(email, null);
-
-        String bio = normalizeOptionalText(request.getBio());
-        Set<String> tags = normalizeTags(request.getGenreTags());
+        String bio = ServiceValidationHelper.requireTrimmedText(request.getBio(), "Bio", 5, 1000);
+        Set<String> tags = ServiceValidationHelper.normalizeTags(
+                request.getGenreTags(), "Genre tags array", "Genre tag"
+        );
 
         FilmmakerProfile profile = new FilmmakerProfile(name, email, bio, tags);
-        FilmmakerProfile saved = filmmakerProfileRepository.save(profile);
+        FilmmakerProfile saved = saveProfileAndTranslateConflict(profile, email);
         return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
-    public List<FilmmakerProfileResponse> findAll() {
-        return filmmakerProfileRepository.findAll().stream()
-                .map(this::toResponse)
-                .toList();
+    public FilmmakerProfilePageResponse findAll(int page, int size) {
+        Pageable pageable = ServiceValidationHelper.buildPageable(page, size);
+        Page<FilmmakerProfileResponse> mapped = filmmakerProfileRepository.findAll(pageable)
+                .map(this::toResponse);
+        return FilmmakerProfilePageResponse.from(mapped);
     }
 
     @Transactional(readOnly = true)
@@ -62,107 +67,96 @@ public class FilmmakerProfileService {
     @Transactional
     public FilmmakerProfileResponse replace(Long id, FilmmakerProfileReplaceRequest request) {
         if (request == null) {
-            throw new IllegalArgumentException("Request body must not be null");
+            throw new InvalidRequestException("Request body must not be null");
         }
 
         FilmmakerProfile existing = getProfileOrThrow(id);
-        String name = requireNonBlank(request.getName(), "Filmmaker name");
+        String name = ServiceValidationHelper.requireTrimmedText(request.getName(), "Filmmaker name", 2, 100);
         String email = normalizeEmail(request.getContactEmail());
         ensureUniqueEmail(email, existing.getId());
+        String bio = ServiceValidationHelper.requireTrimmedText(request.getBio(), "Bio", 5, 1000);
+        Set<String> tags = ServiceValidationHelper.normalizeTags(
+                request.getGenreTags(), "Genre tags array", "Genre tag"
+        );
 
         existing.setName(name);
         existing.setContactEmail(email);
-        existing.setBio(normalizeOptionalText(request.getBio()));
-        existing.setGenreTags(normalizeTags(request.getGenreTags()));
+        existing.setBio(bio);
+        existing.setGenreTags(tags);
 
-        FilmmakerProfile saved = filmmakerProfileRepository.save(existing);
+        FilmmakerProfile saved = saveProfileAndTranslateConflict(existing, email);
         return toResponse(saved);
     }
 
     @Transactional
     public FilmmakerProfileResponse patch(Long id, FilmmakerProfilePatchRequest request) {
         if (request == null) {
-            throw new IllegalArgumentException("Request body must not be null");
+            throw new InvalidRequestException("Request body must not be null");
         }
 
         FilmmakerProfile existing = getProfileOrThrow(id);
 
         if (request.isNameProvided()) {
-            existing.setName(requireNonBlank(request.getName(), "Filmmaker name"));
+            existing.setName(ServiceValidationHelper.requireTrimmedText(request.getName(), "Filmmaker name", 2, 100));
         }
 
+        String emailForConflictMessage = existing.getContactEmail();
         if (request.isContactEmailProvided()) {
             String email = normalizeEmail(request.getContactEmail());
             ensureUniqueEmail(email, existing.getId());
             existing.setContactEmail(email);
+            emailForConflictMessage = email;
         }
 
         if (request.isBioProvided()) {
-            existing.setBio(normalizeOptionalText(request.getBio()));
+            existing.setBio(ServiceValidationHelper.requireTrimmedText(request.getBio(), "Bio", 5, 1000));
         }
 
         if (request.isGenreTagsProvided()) {
-            existing.setGenreTags(normalizeTags(request.getGenreTags()));
+            existing.setGenreTags(ServiceValidationHelper.normalizeTags(
+                    request.getGenreTags(), "Genre tags array", "Genre tag"
+            ));
         }
 
-        FilmmakerProfile saved = filmmakerProfileRepository.save(existing);
+        FilmmakerProfile saved = saveProfileAndTranslateConflict(existing, emailForConflictMessage);
         return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
-    public List<FilmmakerProfileResponse> searchByTag(String tag) {
-        String normalizedTag = requireNonBlank(tag, "Search tag").toLowerCase(Locale.ROOT);
-        return filmmakerProfileRepository.findDistinctByTag(normalizedTag).stream()
-                .map(this::toResponse)
-                .toList();
+    public FilmmakerProfilePageResponse searchByTag(String tag, int page, int size) {
+        String normalizedTag = ServiceValidationHelper.requireTrimmedText(tag, "Search tag", 1, 40)
+                .toLowerCase(Locale.ROOT);
+        Pageable pageable = ServiceValidationHelper.buildPageable(page, size);
+        Page<FilmmakerProfileResponse> mapped = filmmakerProfileRepository.findDistinctByTag(normalizedTag, pageable)
+                .map(this::toResponse);
+        return FilmmakerProfilePageResponse.from(mapped);
+    }
+
+    private FilmmakerProfile saveProfileAndTranslateConflict(FilmmakerProfile profile, String email) {
+        try {
+            return filmmakerProfileRepository.saveAndFlush(profile);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateFilmmakerProfileEmailException(email);
+        }
     }
 
     private FilmmakerProfile getProfileOrThrow(Long id) {
-        if (id == null || id <= 0) {
-            throw new IllegalArgumentException("Filmmaker profile ID must be positive");
-        }
+        ServiceValidationHelper.requirePositiveId(id, "Filmmaker profile ID");
         return filmmakerProfileRepository.findById(id)
-                .orElseThrow(() -> new NoSuchElementException("Filmmaker profile not found with id: " + id));
+                .orElseThrow(() -> new FilmmakerProfileNotFoundException(id));
     }
 
     private void ensureUniqueEmail(String normalizedEmail, Long currentProfileId) {
         filmmakerProfileRepository.findByEmailIgnoreCase(normalizedEmail)
                 .filter(existing -> currentProfileId == null || !existing.getId().equals(currentProfileId))
                 .ifPresent(conflict -> {
-                    throw new IllegalStateException(
-                            "A filmmaker profile already exists with contact email: " + normalizedEmail
-                    );
+                    throw new DuplicateFilmmakerProfileEmailException(normalizedEmail);
                 });
     }
 
     private String normalizeEmail(String rawEmail) {
-        return requireNonBlank(rawEmail, "Contact email").toLowerCase(Locale.ROOT);
-    }
-
-    private String requireNonBlank(String value, String fieldName) {
-        if (value == null || value.trim().isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be null or blank");
-        }
-        return value.trim();
-    }
-
-    private String normalizeOptionalText(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private Set<String> normalizeTags(Set<String> rawTags) {
-        if (rawTags == null || rawTags.isEmpty()) {
-            return Collections.emptySet();
-        }
-        Set<String> normalized = new LinkedHashSet<>();
-        for (String tag : rawTags) {
-            normalized.add(requireNonBlank(tag, "Genre tag").toLowerCase(Locale.ROOT));
-        }
-        return normalized;
+        return ServiceValidationHelper.requireTrimmedText(rawEmail, "Contact email", 1, 254)
+                .toLowerCase(Locale.ROOT);
     }
 
     private FilmmakerProfileResponse toResponse(FilmmakerProfile profile) {
