@@ -1,10 +1,14 @@
 package edu.sst.filmfestivalsubmissionportal.service;
 
 import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfileCreateRequest;
+import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfilePageResponse;
 import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfilePatchRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfileReplaceRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfileResponse;
 import edu.sst.filmfestivalsubmissionportal.entity.FilmmakerProfile;
+import edu.sst.filmfestivalsubmissionportal.exception.DuplicateFilmmakerProfileEmailException;
+import edu.sst.filmfestivalsubmissionportal.exception.FilmmakerProfileNotFoundException;
+import edu.sst.filmfestivalsubmissionportal.exception.InvalidRequestException;
 import edu.sst.filmfestivalsubmissionportal.repository.FilmmakerProfileRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,18 +16,24 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,7 +55,7 @@ class FilmmakerProfileServiceTest {
         request.setGenreTags(Set.of("  Documentary ", "Sci-Fi"));
 
         when(filmmakerProfileRepository.findByEmailIgnoreCase("asha@example.com")).thenReturn(Optional.empty());
-        when(filmmakerProfileRepository.save(any(FilmmakerProfile.class))).thenAnswer(invocation -> {
+        when(filmmakerProfileRepository.saveAndFlush(any(FilmmakerProfile.class))).thenAnswer(invocation -> {
             FilmmakerProfile saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 10L);
             return saved;
@@ -65,12 +75,29 @@ class FilmmakerProfileServiceTest {
         FilmmakerProfileCreateRequest request = new FilmmakerProfileCreateRequest();
         request.setName("Asha Rao");
         request.setContactEmail("asha@example.com");
+        request.setBio("Independent filmmaker");
+        request.setGenreTags(Set.of("drama"));
 
-        FilmmakerProfile existing = new FilmmakerProfile("Existing", "asha@example.com", null, Set.of());
+        FilmmakerProfile existing = new FilmmakerProfile("Existing", "asha@example.com", "Existing bio", Set.of());
         ReflectionTestUtils.setField(existing, "id", 1L);
         when(filmmakerProfileRepository.findByEmailIgnoreCase("asha@example.com")).thenReturn(Optional.of(existing));
 
-        assertThrows(IllegalStateException.class, () -> filmmakerProfileService.create(request));
+        assertThrows(DuplicateFilmmakerProfileEmailException.class, () -> filmmakerProfileService.create(request));
+    }
+
+    @Test
+    void createTranslatesDatabaseUniqueConstraintViolationToCustomException() {
+        FilmmakerProfileCreateRequest request = new FilmmakerProfileCreateRequest();
+        request.setName("Asha Rao");
+        request.setContactEmail("asha@example.com");
+        request.setBio("Independent filmmaker");
+        request.setGenreTags(Set.of());
+
+        when(filmmakerProfileRepository.findByEmailIgnoreCase("asha@example.com")).thenReturn(Optional.empty());
+        when(filmmakerProfileRepository.saveAndFlush(any(FilmmakerProfile.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key"));
+
+        assertThrows(DuplicateFilmmakerProfileEmailException.class, () -> filmmakerProfileService.create(request));
     }
 
     @Test
@@ -86,7 +113,7 @@ class FilmmakerProfileServiceTest {
 
         when(filmmakerProfileRepository.findById(5L)).thenReturn(Optional.of(existing));
         when(filmmakerProfileRepository.findByEmailIgnoreCase("asha@example.com")).thenReturn(Optional.of(existing));
-        when(filmmakerProfileRepository.save(existing)).thenReturn(existing);
+        when(filmmakerProfileRepository.saveAndFlush(existing)).thenReturn(existing);
 
         FilmmakerProfileResponse response = filmmakerProfileService.replace(5L, request);
 
@@ -97,52 +124,90 @@ class FilmmakerProfileServiceTest {
     }
 
     @Test
-    void patchPreservesOmittedFieldsAndClearsExplicitNullBio() {
+    void patchPreservesOmittedFieldsAndClearsTagsWithEmptySet() {
         FilmmakerProfile existing = new FilmmakerProfile("Asha Rao", "asha@example.com", "Original Bio", Set.of("drama"));
         ReflectionTestUtils.setField(existing, "id", 3L);
 
         FilmmakerProfilePatchRequest request = new FilmmakerProfilePatchRequest();
-        request.setBio(null); // explicitly supplied null; name/email/genreTags omitted
+        request.setGenreTags(Set.of());
 
         when(filmmakerProfileRepository.findById(3L)).thenReturn(Optional.of(existing));
-        when(filmmakerProfileRepository.save(existing)).thenReturn(existing);
+        when(filmmakerProfileRepository.saveAndFlush(existing)).thenReturn(existing);
 
         FilmmakerProfileResponse response = filmmakerProfileService.patch(3L, request);
 
         assertEquals("Asha Rao", response.getName());
         assertEquals("asha@example.com", response.getContactEmail());
-        assertNull(response.getBio());
-        assertEquals(Set.of("drama"), response.getGenreTags());
+        assertEquals("Original Bio", response.getBio());
+        assertTrue(response.getGenreTags().isEmpty());
     }
 
     @Test
-    void patchRejectsExplicitNullName() {
-        FilmmakerProfile existing = new FilmmakerProfile("Asha Rao", "asha@example.com", "Bio", Set.of("drama"));
+    void patchRejectsExplicitNullNameAndBio() {
+        FilmmakerProfile existing = new FilmmakerProfile("Asha Rao", "asha@example.com", "Original Bio", Set.of("drama"));
         ReflectionTestUtils.setField(existing, "id", 3L);
-
-        FilmmakerProfilePatchRequest request = new FilmmakerProfilePatchRequest();
-        request.setName(null);
-
         when(filmmakerProfileRepository.findById(3L)).thenReturn(Optional.of(existing));
 
-        assertThrows(IllegalArgumentException.class, () -> filmmakerProfileService.patch(3L, request));
+        FilmmakerProfilePatchRequest nullName = new FilmmakerProfilePatchRequest();
+        nullName.setName(null);
+        assertThrows(InvalidRequestException.class, () -> filmmakerProfileService.patch(3L, nullName));
+
+        FilmmakerProfilePatchRequest nullBio = new FilmmakerProfilePatchRequest();
+        nullBio.setBio(null);
+        assertThrows(InvalidRequestException.class, () -> filmmakerProfileService.patch(3L, nullBio));
     }
 
     @Test
     void findByIdThrowsNotFoundForMissingProfile() {
         when(filmmakerProfileRepository.findById(99L)).thenReturn(Optional.empty());
-        assertThrows(NoSuchElementException.class, () -> filmmakerProfileService.findById(99L));
+        assertThrows(FilmmakerProfileNotFoundException.class, () -> filmmakerProfileService.findById(99L));
     }
 
     @Test
-    void searchByTagNormalizesQueryAndCallsRepository() {
-        when(filmmakerProfileRepository.findDistinctByTag("sci-fi")).thenReturn(List.of());
+    void findAllMapsPageWithIdAscendingSortAndEmptyPageFlags() {
+        Pageable expectedPageable = PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "id"));
+        when(filmmakerProfileRepository.findAll(expectedPageable))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 10), 0));
 
-        List<FilmmakerProfileResponse> results = filmmakerProfileService.searchByTag("  Sci-Fi ");
+        FilmmakerProfilePageResponse page = filmmakerProfileService.findAll(0, 10);
 
-        assertTrue(results.isEmpty());
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-        verify(filmmakerProfileRepository).findDistinctByTag(captor.capture());
-        assertEquals("sci-fi", captor.getValue());
+        assertTrue(page.getContent().isEmpty());
+        assertEquals(0L, page.getTotalElements());
+        assertEquals(0, page.getTotalPages());
+        assertTrue(page.isFirst());
+        assertTrue(page.isLast());
+    }
+
+    @Test
+    void searchByTagNormalizesQueryAndPassesPageable() {
+        FilmmakerProfile profile = new FilmmakerProfile("Asha Rao", "asha@example.com", "Bio text", Set.of("sci-fi"));
+        ReflectionTestUtils.setField(profile, "id", 4L);
+        Page<FilmmakerProfile> repoPage = new PageImpl<>(
+                List.of(profile),
+                PageRequest.of(0, 5, Sort.by(Sort.Direction.ASC, "id")),
+                7
+        );
+        when(filmmakerProfileRepository.findDistinctByTag(eq("sci-fi"), any(Pageable.class))).thenReturn(repoPage);
+
+        FilmmakerProfilePageResponse results = filmmakerProfileService.searchByTag("  Sci-Fi ", 0, 5);
+
+        assertEquals(1, results.getContent().size());
+        assertEquals(7L, results.getTotalElements());
+        assertEquals(2, results.getTotalPages());
+        assertTrue(results.isFirst());
+        assertFalse(results.isLast());
+
+        ArgumentCaptor<String> tagCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(filmmakerProfileRepository).findDistinctByTag(tagCaptor.capture(), pageableCaptor.capture());
+        assertEquals("sci-fi", tagCaptor.getValue());
+        assertEquals(Sort.by(Sort.Direction.ASC, "id"), pageableCaptor.getValue().getSort());
+    }
+
+    @Test
+    void rejectsInvalidPagingParametersInService() {
+        assertThrows(InvalidRequestException.class, () -> filmmakerProfileService.findAll(-1, 10));
+        assertThrows(InvalidRequestException.class, () -> filmmakerProfileService.findAll(0, 0));
+        assertThrows(InvalidRequestException.class, () -> filmmakerProfileService.findAll(0, 101));
     }
 }

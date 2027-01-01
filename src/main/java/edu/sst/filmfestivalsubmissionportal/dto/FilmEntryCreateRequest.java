@@ -1,5 +1,6 @@
 package edu.sst.filmfestivalsubmissionportal.dto;
 
+import edu.sst.filmfestivalsubmissionportal.validation.TrimmedSize;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -14,15 +15,17 @@ import java.util.Set;
 public class FilmEntryCreateRequest {
 
     @NotBlank(message = "Film title is required")
-    @Size(max = 200, message = "Film title must not exceed 200 characters")
+    @TrimmedSize(min = 2, max = 100, message = "Film title must be between 2 and 100 characters after trimming")
     private String title;
 
     @NotBlank(message = "Synopsis is required")
-    @Size(max = 4000, message = "Synopsis must not exceed 4000 characters")
+    @TrimmedSize(min = 5, max = 1000, message = "Synopsis must be between 5 and 1000 characters after trimming")
     private String synopsis;
 
+    @NotNull(message = "Tags array is required")
+    @Size(min = 0, max = 10, message = "Tags must contain between 0 and 10 elements")
     private Set<@NotBlank(message = "Tag must not be blank")
-            @Size(max = 60, message = "Tag must not exceed 60 characters") String> tags = new LinkedHashSet<>();
+            @TrimmedSize(min = 1, max = 40, message = "Tag must be between 1 and 40 characters after trimming") String> tags;
 
     @NotNull(message = "Filmmaker ID is required")
     @Positive(message = "Filmmaker ID must be positive")
@@ -36,7 +39,7 @@ public class FilmEntryCreateRequest {
     }
 
     public void setTitle(String title) {
-        this.title = title;
+        this.title = title != null ? title.trim() : null;
     }
 
     public String getSynopsis() {
@@ -44,7 +47,7 @@ public class FilmEntryCreateRequest {
     }
 
     public void setSynopsis(String synopsis) {
-        this.synopsis = synopsis;
+        this.synopsis = synopsis != null ? synopsis.trim() : null;
     }
 
     public Set<String> getTags() {
@@ -52,7 +55,15 @@ public class FilmEntryCreateRequest {
     }
 
     public void setTags(Set<String> tags) {
-        this.tags = tags != null ? new LinkedHashSet<>(tags) : new LinkedHashSet<>();
+        if (tags == null) {
+            this.tags = null;
+            return;
+        }
+        Set<String> trimmed = new LinkedHashSet<>();
+        for (String tag : tags) {
+            trimmed.add(tag != null ? tag.trim() : null);
+        }
+        this.tags = trimmed;
     }
 
     public Long getFilmmakerId() {
